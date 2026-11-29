@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Twitter Quote Copy
 // @namespace    https://instinct.local/
-// @version      1.4
+// @version      1.5
 // @downloadURL  https://raw.githubusercontent.com/tuta-amb/twitter-quote-copy/main/twitter-quote-copy.user.js
 // @updateURL    https://raw.githubusercontent.com/tuta-amb/twitter-quote-copy/main/twitter-quote-copy.user.js
 // @description  Adds a quote-copy button to every post's action bar on X/Twitter. Copies the post as a blockquote; on a permalink page it also nests the thread above it (parents get deeper > levels). Ends with the permalink in <small> tags.
@@ -56,6 +56,24 @@
     return parts.join("\n") + "\n\n<small>" + url + "</small>";
   }
 
+  // X renders emoji as <img alt="emoji"> (and sometimes svg), which innerText
+  // drops. Walk the nodes and use the alt text so emojis are copied.
+  function extractText(root) {
+    var out = "";
+    (function walk(node) {
+      for (var c = node.firstChild; c; c = c.nextSibling) {
+        if (c.nodeType === 3) out += c.nodeValue;
+        else if (c.nodeType === 1) {
+          var tag = c.tagName;
+          if (tag === "IMG") out += c.getAttribute("alt") || "";
+          else if (tag === "BR") out += "\n";
+          else walk(c);
+        }
+      }
+    })(root);
+    return out;
+  }
+
   function tweetInfo(article) {
     // The post's own text is the first tweetText that is not inside an
     // embedded quoted-post card (role="link"). Quoted cards are collected
@@ -68,10 +86,10 @@
     textEls.forEach(function (el) {
       var card = el.closest('[role="link"]');
       var inCard = card && article.contains(card) && card !== article;
-      if (inCard) quoted.push(el.innerText);
+      if (inCard) quoted.push(extractText(el));
       else if (!textEl) textEl = el;
     });
-    var text = textEl ? textEl.innerText : "";
+    var text = textEl ? extractText(textEl) : "";
 
     var url = null;
     var timeLink = article.querySelector("time");
