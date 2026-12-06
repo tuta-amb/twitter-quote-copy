@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Twitter Quote Copy
 // @namespace    https://instinct.local/
-// @version      1.5
+// @version      1.6
 // @downloadURL  https://raw.githubusercontent.com/tuta-amb/twitter-quote-copy/main/twitter-quote-copy.user.js
 // @updateURL    https://raw.githubusercontent.com/tuta-amb/twitter-quote-copy/main/twitter-quote-copy.user.js
-// @description  Adds a quote-copy button to every post's action bar on X/Twitter. Copies the post as a blockquote; on a permalink page it also nests the thread above it (parents get deeper > levels). Ends with the permalink in <small> tags.
+// @description  Adds a quote-copy button to every post's action bar on X/Twitter. Copies the post as a blockquote; on a permalink page it also nests the thread above it (parents get deeper > levels). Each post is followed by an attribution line: ― Display Name [@handle](https://twitter.com/handle).
 // @match        https://twitter.com/*
 // @match        https://x.com/*
 // @grant        GM_setClipboard
@@ -31,6 +31,17 @@
     return trailing ? s : s.replace(/ $/, "");
   }
 
+  // entry = { text, name, handle }. The attribution line is part of the
+  // entry's block so it sits at the same depth as the text.
+  function entryText(e) {
+    var t = e.text;
+    if (e.handle) {
+      var who = (e.name ? e.name + " " : "") + "[@" + e.handle + "](https://twitter.com/" + e.handle + ")";
+      t += "\n\u2015 " + who;
+    }
+    return t;
+  }
+
   function quoteBlock(text, depth) {
     return text
       .split("\n")
@@ -40,20 +51,20 @@
       .join("\n");
   }
 
-  // chainTexts: oldest ancestor first, the selected post last. The selected
+  // chain: oldest ancestor first, the selected post last. The selected
   // post gets depth 1 ("> "), its parent depth 2 ("> > "), and so on. Between
   // a block at depth d+1 and the next at depth d there is a bare separator at
   // depth d (markdown needs it to close the deeper quote).
-  function buildQuote(chainTexts, url) {
+  function buildQuote(chain) {
     var parts = [];
-    var n = chainTexts.length;
+    var n = chain.length;
     for (var i = 0; i < n - 1; i++) {
       var depth = n - i;
-      parts.push(quoteBlock(chainTexts[i], depth));
+      parts.push(quoteBlock(entryText(chain[i]), depth));
       parts.push(depthPrefix(depth - 1, false));
     }
-    parts.push(quoteBlock(chainTexts[n - 1], 1));
-    return parts.join("\n") + "\n\n<small>" + url + "</small>";
+    parts.push(quoteBlock(entryText(chain[n - 1]), 1));
+    return parts.join("\n");
   }
 
   // X renders emoji as <img alt="emoji"> (and sometimes svg), which innerText
@@ -74,6 +85,17 @@
     return out;
   }
 
+  // Display name and handle from a [data-testid="User-Name"] element. The
+  // name is the first child block (emoji via alt text); the handle is the
+  // "@something" text in the second block.
+  function authorFrom(el) {
+    if (!el) return { name: "", handle: "" };
+    var first = el.firstElementChild;
+    var name = first ? extractText(first).replace(/\s+/g, " ").trim() : "";
+    var hm = (el.textContent || "").match(/@([A-Za-z0-9_]{1,15})/);
+    return { name: name, handle: hm ? hm[1] : "" };
+  }
+
   function tweetInfo(article) {
     // The post's own text is the first tweetText that is not inside an
     // embedded quoted-post card (role="link"). Quoted cards are collected
@@ -86,10 +108,25 @@
     textEls.forEach(function (el) {
       var card = el.closest('[role="link"]');
       var inCard = card && article.contains(card) && card !== article;
-      if (inCard) quoted.push(extractText(el));
+      if (inCard) {
+        var qa = authorFrom(card.querySelector('[data-testid="User-Name"]'));
+        quoted.push({ text: extractText(el), name: qa.name, handle: qa.handle });
+      }
       else if (!textEl) textEl = el;
     });
     var text = textEl ? extractText(textEl) : "";
+    var userEls = Array.prototype.slice.call(
+      article.querySelectorAll('[data-testid="User-Name"]')
+    );
+    var userEl = null;
+    for (var u = 0; u < userEls.length; u++) {
+      var uc = userEls[u].closest('[role="link"]');
+      if (!(uc && article.contains(uc) && uc !== article)) {
+        userEl = userEls[u];
+        break;
+      }
+    }
+    var author = authorFrom(userEl);
 
     var url = null;
     var timeLink = article.querySelector("time");
@@ -113,6 +150,8 @@
     if (!m) return null;
     return {
       text: text,
+      name: author.name,
+      handle: m[1],
       quoted: quoted,
       url: "https://twitter.com/" + m[1] + "/status/" + m[2],
     };
@@ -121,7 +160,7 @@
   // A post's chain entries: its quoted post(s) first (they count as the
   // post directly above it), then the post itself.
   function entriesFor(info) {
-    return info.quoted.concat([info.text]);
+    return info.quoted.concat([{ text: info.text, name: info.name, handle: info.handle }]);
   }
 
   function statusIdFromLocation() {
@@ -129,7 +168,7 @@
     return m ? m[1] : null;
   }
 
-  // Returns { texts: [oldest..selected], url } or null when the post has no
+  // Returns { texts: [oldest..selected] } (entries) or null when the post has no
   // usable permalink. Thread ancestors are only collected on a permalink
   // page (/user/status/id): there, every article above the focused post is
   // part of its thread. Clicking an ancestor quotes the chain up to that
@@ -138,7 +177,7 @@
     var clickedInfo = tweetInfo(clicked);
     if (!clickedInfo) return null;
 
-    var single = { texts: entriesFor(clickedInfo), url: clickedInfo.url };
+    var single = { texts: entriesFor(clickedInfo) };
     var statusId = statusIdFromLocation();
     if (!statusId) return single;
 
@@ -161,7 +200,7 @@
       var inf = tweetInfo(articles[j]);
       if (inf) texts = texts.concat(entriesFor(inf));
     }
-    return { texts: texts, url: clickedInfo.url };
+    return { texts: texts };
   }
 
   function setClipboard(value, onDone) {
@@ -209,7 +248,7 @@
       flash(btn, false);
       return;
     }
-    setClipboard(buildQuote(result.texts, result.url), function (ok) {
+    setClipboard(buildQuote(result.texts), function (ok) {
       flash(btn, ok);
     });
   }
