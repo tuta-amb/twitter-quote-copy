@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Twitter Quote Copy
 // @namespace    https://instinct.local/
-// @version      1.6
+// @version      1.7
 // @downloadURL  https://raw.githubusercontent.com/tuta-amb/twitter-quote-copy/main/twitter-quote-copy.user.js
 // @updateURL    https://raw.githubusercontent.com/tuta-amb/twitter-quote-copy/main/twitter-quote-copy.user.js
-// @description  Adds a quote-copy button to every post's action bar on X/Twitter. Copies the post as a blockquote; on a permalink page it also nests the thread above it (parents get deeper > levels). Each post is followed by an attribution line: ― Display Name [@handle](https://twitter.com/handle).
+// @description  Adds a quote-copy button to every post's action bar on X/Twitter. Copies the post as a blockquote with author attribution lines and a trailing permalink; on a permalink page it also nests the thread above it.
 // @match        https://twitter.com/*
 // @match        https://x.com/*
 // @grant        GM_setClipboard
@@ -55,7 +55,7 @@
   // post gets depth 1 ("> "), its parent depth 2 ("> > "), and so on. Between
   // a block at depth d+1 and the next at depth d there is a bare separator at
   // depth d (markdown needs it to close the deeper quote).
-  function buildQuote(chain) {
+  function buildQuote(chain, url) {
     var parts = [];
     var n = chain.length;
     for (var i = 0; i < n - 1; i++) {
@@ -64,7 +64,7 @@
       parts.push(depthPrefix(depth - 1, false));
     }
     parts.push(quoteBlock(entryText(chain[n - 1]), 1));
-    return parts.join("\n");
+    return parts.join("\n") + "\n\n<small>" + url + "</small>";
   }
 
   // X renders emoji as <img alt="emoji"> (and sometimes svg), which innerText
@@ -177,7 +177,7 @@
     var clickedInfo = tweetInfo(clicked);
     if (!clickedInfo) return null;
 
-    var single = { texts: entriesFor(clickedInfo) };
+    var single = { texts: entriesFor(clickedInfo), url: clickedInfo.url };
     var statusId = statusIdFromLocation();
     if (!statusId) return single;
 
@@ -200,7 +200,7 @@
       var inf = tweetInfo(articles[j]);
       if (inf) texts = texts.concat(entriesFor(inf));
     }
-    return { texts: texts };
+    return { texts: texts, url: clickedInfo.url };
   }
 
   function setClipboard(value, onDone) {
@@ -248,7 +248,7 @@
       flash(btn, false);
       return;
     }
-    setClipboard(buildQuote(result.texts), function (ok) {
+    setClipboard(buildQuote(result.texts, result.url), function (ok) {
       flash(btn, ok);
     });
   }
