@@ -18,3 +18,7 @@ Clicking it copies the post as a blockquote with an author name and linked handl
 
 1. Install [Violentmonkey](https://violentmonkey.github.io/) or Tampermonkey.
 2. Open the raw script: <https://raw.githubusercontent.com/tuta-amb/twitter-quote-copy/main/twitter-quote-copy.user.js> — the manager will offer to install it. Updates come from this URL automatically.
+
+## Slop disclaimer
+
+This repo is AI-generated slop, written commit-by-commit by an AI assistant at the account owner's request. Output was checked against a fake DOM (jsdom) only; it has not been tested on the live Twitter site. It works as far as that goes, but read the code before you trust it. It's short.
