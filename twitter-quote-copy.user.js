@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Twitter Quote Copy
 // @namespace    https://instinct.local/
-// @version      1.7
+// @version      1.8
 // @downloadURL  https://raw.githubusercontent.com/tuta-amb/twitter-quote-copy/main/twitter-quote-copy.user.js
 // @updateURL    https://raw.githubusercontent.com/tuta-amb/twitter-quote-copy/main/twitter-quote-copy.user.js
 // @description  Adds a quote-copy button to every post's action bar on X/Twitter. Copies the post as a blockquote with author attribution lines and a trailing permalink; on a permalink page it also nests the thread above it.
@@ -36,7 +36,7 @@
   function entryText(e) {
     var t = e.text;
     if (e.handle) {
-      var who = (e.name ? e.name + " " : "") + "[@" + e.handle + "](https://twitter.com/" + e.handle + ")";
+      var who = (e.name ? e.name + " " : "") + "[<plain>@" + e.handle + "</plain>](https://twitter.com/" + e.handle + ")";
       t += "\n\u2015 " + who;
     }
     return t;

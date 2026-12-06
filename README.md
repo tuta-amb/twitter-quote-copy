@@ -6,10 +6,10 @@ Clicking it copies the post as a blockquote with an author name and linked handl
 
 ```
 > > parent post
-> > ― Parent Name [@parent](https://twitter.com/parent)
+> > ― Parent Name [<plain>@parent</plain>](https://twitter.com/parent)
 >
 > selected post
-> ― Display Name [@user](https://twitter.com/user)
+> ― Display Name [<plain>@user</plain>](https://twitter.com/user)
 
 <small>https://twitter.com/user/status/123...</small>
 ```
